@@ -401,6 +401,8 @@ fn run_fzf(lines: &[String], update_sh: Option<&PathBuf>) -> Result<()> {
     let installed_header =
         "TAB: select  ENTER: install/update  ←: all packages  CTRL-U: update all  ESC: quit";
 
+    let profile_link = format!("{}Developed by Sadrach34: {}https://github.com/Sadrach34{}", BOLD_BLUE, BOLD_CYAN, RESET);
+
     // After install: reload list with fresh installed markers, reset view, clear selections
     let enter_bind = format!(
         "enter:execute(yay -S {{+2}})+reload(pax --dump-all 2>/dev/null)+change-prompt(pax> )+change-header({})+deselect-all",
@@ -437,6 +439,8 @@ fn run_fzf(lines: &[String], update_sh: Option<&PathBuf>) -> Result<()> {
             "pax> ",
             "--header",
             all_header,
+            "--footer",
+            &profile_link,
             "--layout",
             "reverse",
             "--border",
@@ -477,11 +481,30 @@ fn check_deps() -> Result<()> {
     Ok(())
 }
 
+fn show_splash() {
+    print!("{}[2J{}[1;1H", 27 as char, 27 as char); // Clear screen
+    let logo = format!(r#"{}
+            ███████╗██████╗ ██████╗ ██╗  ██╗        ██████╗    ████╗  ██╗  ██╗
+            ██╔════╝██╔══██╗██╔══██╗╚██╗██╔╝        ██╔══██║  ██╚ ██╗ ╚██╗██╔╝
+            ███████╗██║  ██║██████╔╝ ╚███╔╝  █████  ██████║  ██╚   ██║ ╚███╔╝
+            ╚════██║██║  ██║██╔══██╗ ██╔██╗         ██║      ████████║ ██╔██╗ 
+            ███████║██████╔╝██║  ██║██╔╝ ██╗        ██║      ██║   ██║██╔╝ ██╗
+            ╚══════╝╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝        ╚═╝      ╚═╝   ╚═╝╚═╝  ╚═╝
+    {}
+                                  Interactive Package Picker
+                                   {}Sadrach34 / Sdrx-pax{}
+    "#, BOLD_CYAN, RESET, BOLD_BLUE, RESET);
+    println!("{}", logo);
+    std::io::stdout().flush().ok();
+    std::thread::sleep(std::time::Duration::from_millis(1000));
+}
+
 // ── Main ─────────────────────────────────────────────────────────────────────
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    match parse_mode() {
+    let mode = parse_mode();
+    match mode {
         Mode::DumpAll => {
             let lines = load_all_lines().await?;
             let installed = get_installed();
@@ -506,9 +529,10 @@ async fn main() -> Result<()> {
     }
 
     check_deps()?;
+    show_splash();
 
     let lines = load_all_lines().await?;
-    if lines.is_empty() {
+if lines.is_empty() {
         anyhow::bail!("pax: no packages found");
     }
 
