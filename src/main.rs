@@ -17,6 +17,27 @@ const BOLD_YELLOW: &str = "\x1b[1;33m";
 const BOLD_BLUE: &str = "\x1b[1;34m";
 const INSTALLED_MARKER: &str = "\x1b[1;32m ✓\x1b[0m";
 
+// ── Mode ────────────────────────────────────────────────────────────────────
+
+enum Mode {
+    Interactive,
+    DumpAll,
+    DumpInstalled,
+}
+
+fn parse_mode() -> Mode {
+    for arg in std::env::args().skip(1) {
+        match arg.as_str() {
+            "--dump-all" => return Mode::DumpAll,
+            "--dump-installed" => return Mode::DumpInstalled,
+            _ => {}
+        }
+    }
+    Mode::Interactive
+}
+
+// ── Cache ────────────────────────────────────────────────────────────────────
+
 #[derive(Serialize, Deserialize)]
 struct CacheMeta {
     pacman_mtime_secs: u64,
@@ -52,11 +73,7 @@ fn pacman_db_max_mtime() -> u64 {
                 .filter_map(|e| e.ok())
                 .filter(|e| e.path().extension().map(|x| x == "db").unwrap_or(false))
                 .filter_map(|e| e.metadata().ok()?.modified().ok())
-                .map(|t| {
-                    t.duration_since(UNIX_EPOCH)
-                        .map(|d| d.as_secs())
-                        .unwrap_or(0)
-                })
+                .map(|t| t.duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0))
                 .max()
         })
         .unwrap_or(0)
@@ -83,7 +100,6 @@ fn cache_is_valid() -> bool {
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
         .map(|d| d.as_secs())
         .unwrap_or(0);
-
     let pacman_ok = cache_mtime > db_mtime && meta.pacman_mtime_secs >= db_mtime;
     let aur_ok = now.saturating_sub(meta.aur_ts_secs) < 86400;
     pacman_ok && aur_ok
@@ -109,6 +125,8 @@ fn write_cache(lines: &[String]) -> Result<()> {
     Ok(())
 }
 
+// ── Package formatting ───────────────────────────────────────────────────────
+
 fn repo_color(repo: &str) -> &'static str {
     match repo {
         "core" | "core-testing" => BOLD_GREEN,
@@ -126,6 +144,8 @@ fn format_line(repo: &str, name: &str, version: &str) -> String {
     let padding = " ".repeat(20_usize.saturating_sub(visible_len));
     format!("{}{}\t{}\t{}", label, padding, name, version)
 }
+
+// ── Installed / updates ──────────────────────────────────────────────────────
 
 fn get_installed() -> HashSet<String> {
     Command::new("pacman")
@@ -146,18 +166,93 @@ fn annotate_installed(lines: Vec<String>, installed: &HashSet<String>) -> Vec<St
         .into_iter()
         .map(|line| {
             let parts: Vec<&str> = line.splitn(3, '\t').collect();
-            if parts.len() == 3 {
-                let name = parts[1].trim();
-                if installed.contains(name) {
-                    let version_with_marker = format!("{}{}", parts[2], INSTALLED_MARKER);
-                    // rebuild line with annotated version
-                    return format!("{}\t{}\t{}", parts[0], parts[1], version_with_marker);
-                }
+            if parts.len() == 3 && installed.contains(parts[1].trim()) {
+                format!("{}\t{}\t{}{}", parts[0], parts[1], parts[2], INSTALLED_MARKER)
+            } else {
+                line
             }
-            line
         })
         .collect()
 }
+
+// Returns {name: new_version} for packages with updates available.
+fn get_updates() -> HashMap<String, String> {
+    Command::new("pacman")
+        .args(["-Qu"])
+        .output()
+        .map(|o| {
+            // pacman -Qu output: "name old_ver -> new_ver"
+            String::from_utf8_lossy(&o.stdout)
+                .lines()
+                .filter_map(|line| {
+                    let parts: Vec<&str> = line.splitn(4, ' ').collect();
+                    if parts.len() >= 4 {
+                        Some((parts[0].to_string(), parts[3].to_string()))
+                    } else {
+                        None
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+// Builds lines for the installed-packages view.
+fn build_installed_lines() -> Vec<String> {
+    // pacman -Q: "name version"
+    let installed_raw = Command::new("pacman")
+        .args(["-Q"])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+
+    let updates = get_updates();
+
+    let mut lines: Vec<String> = installed_raw
+        .lines()
+        .filter_map(|line| {
+            let mut parts = line.splitn(2, ' ');
+            let name = parts.next()?.trim();
+            let version = parts.next()?.trim();
+            if name.is_empty() {
+                return None;
+            }
+            if let Some(new_ver) = updates.get(name) {
+                // Has update
+                let label = format!("{}[update]{}", BOLD_YELLOW, RESET);
+                let padding = " ".repeat(20_usize.saturating_sub(8)); // "[update]" = 8
+                let ver_str = format!(
+                    "{} → {}{}{}",
+                    version, BOLD_YELLOW, new_ver, RESET
+                );
+                Some(format!("{}{}\t{}\t{}", label, padding, name, ver_str))
+            } else {
+                let label = format!("{}[installed]{}", BOLD_GREEN, RESET);
+                let padding = " ".repeat(20_usize.saturating_sub(11)); // "[installed]" = 11
+                Some(format!("{}{}\t{}\t{}", label, padding, name, version))
+            }
+        })
+        .collect();
+
+    // Sort: updates first, then alphabetical by name
+    lines.sort_by(|a, b| {
+        let a_update = a.contains("[update]");
+        let b_update = b.contains("[update]");
+        match (a_update, b_update) {
+            (true, false) => std::cmp::Ordering::Less,
+            (false, true) => std::cmp::Ordering::Greater,
+            _ => {
+                let a_name = a.split('\t').nth(1).unwrap_or("");
+                let b_name = b.split('\t').nth(1).unwrap_or("");
+                a_name.cmp(b_name)
+            }
+        }
+    });
+
+    lines
+}
+
+// ── Async package list build ─────────────────────────────────────────────────
 
 async fn run_cmd_async(prog: &str, args: &[&str]) -> Result<String> {
     let out = AsyncCommand::new(prog)
@@ -230,9 +325,69 @@ async fn build_lines() -> Result<Vec<String>> {
     Ok(lines)
 }
 
-fn run_fzf(lines: &[String]) -> Result<Vec<String>> {
+// ── Dump modes (called by fzf reload bindings) ───────────────────────────────
+
+async fn load_all_lines() -> Result<Vec<String>> {
+    let lines = if cache_is_valid() {
+        match read_cache() {
+            Ok(l) if !l.is_empty() => l,
+            _ => {
+                eprintln!("pax: cache read failed, rebuilding...");
+                vec![]
+            }
+        }
+    } else {
+        vec![]
+    };
+
+    if lines.is_empty() {
+        eprintln!("pax: refreshing package list...");
+        let fresh = build_lines().await?;
+        if let Err(e) = write_cache(&fresh) {
+            eprintln!("pax: warning: could not write cache: {e}");
+        }
+        return Ok(fresh);
+    }
+    Ok(lines)
+}
+
+// ── Project root / update.sh ─────────────────────────────────────────────────
+
+fn project_root() -> Option<PathBuf> {
+    // Binary lives at <root>/target/release/pax — resolve symlink first
+    std::fs::read_link("/proc/self/exe")
+        .ok()
+        .and_then(|p| p.parent()?.parent()?.parent().map(|p| p.to_path_buf()))
+}
+
+fn update_sh_path() -> Option<PathBuf> {
+    let p = project_root()?.join("update.sh");
+    if p.exists() { Some(p) } else { None }
+}
+
+// ── fzf ─────────────────────────────────────────────────────────────────────
+
+fn run_fzf(lines: &[String], update_sh: Option<&PathBuf>) -> Result<Vec<String>> {
     let preview_cmd =
         "pacman -Si {2} 2>/dev/null || yay -Si {2} 2>/dev/null || echo 'Package not found'";
+
+    let all_header =
+        "TAB: select  ENTER: install  →: installed view  CTRL-A: select all  ESC: abort";
+    let installed_header =
+        "TAB: select  ENTER: install  ←: all packages  CTRL-U: update all  ESC: abort";
+
+    let right_bind = format!(
+        "right:reload(pax --dump-installed 2>/dev/null)+change-prompt(installed> )+change-header({})",
+        installed_header
+    );
+    let left_bind = format!(
+        "left:reload(pax --dump-all 2>/dev/null)+change-prompt(pax> )+change-header({})",
+        all_header
+    );
+    let ctrl_u_bind = match update_sh {
+        Some(path) => format!("ctrl-u:execute({})", path.display()),
+        None => "ctrl-u:echo 'update.sh not found in project root'".to_string(),
+    };
 
     let mut child = Command::new("fzf")
         .args([
@@ -251,13 +406,19 @@ fn run_fzf(lines: &[String]) -> Result<Vec<String>> {
             "--prompt",
             "pax> ",
             "--header",
-            "TAB: select  ENTER: install  ESC: abort  CTRL-A: select all",
+            all_header,
             "--layout",
             "reverse",
             "--border",
             "rounded",
             "--bind",
             "ctrl-a:select-all",
+            "--bind",
+            &right_bind,
+            "--bind",
+            &left_bind,
+            "--bind",
+            &ctrl_u_bind,
         ])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -274,13 +435,14 @@ fn run_fzf(lines: &[String]) -> Result<Vec<String>> {
 
     match output.status.code() {
         Some(0) => {}
-        Some(1) | Some(130) => return Ok(vec![]), // no match or ESC
         _ => return Ok(vec![]),
     }
 
     let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
     Ok(stdout.lines().map(|l| l.to_string()).collect())
 }
+
+// ── Selection parsing / install ──────────────────────────────────────────────
 
 fn parse_selections(fzf_lines: &[String]) -> Vec<String> {
     fzf_lines
@@ -312,41 +474,46 @@ fn install(packages: &[String]) -> ! {
     std::process::exit(1);
 }
 
+// ── Main ─────────────────────────────────────────────────────────────────────
+
 #[tokio::main]
 async fn main() -> Result<()> {
+    match parse_mode() {
+        Mode::DumpAll => {
+            let lines = load_all_lines().await?;
+            let installed = get_installed();
+            let lines = annotate_installed(lines, &installed);
+            let stdout = std::io::stdout();
+            let mut out = std::io::BufWriter::new(stdout.lock());
+            for line in &lines {
+                writeln!(out, "{}", line).ok();
+            }
+            return Ok(());
+        }
+        Mode::DumpInstalled => {
+            let lines = build_installed_lines();
+            let stdout = std::io::stdout();
+            let mut out = std::io::BufWriter::new(stdout.lock());
+            for line in &lines {
+                writeln!(out, "{}", line).ok();
+            }
+            return Ok(());
+        }
+        Mode::Interactive => {}
+    }
+
     check_deps()?;
 
-    let lines = if cache_is_valid() {
-        match read_cache() {
-            Ok(l) if !l.is_empty() => l,
-            _ => {
-                eprintln!("pax: cache read failed, rebuilding...");
-                vec![]
-            }
-        }
-    } else {
-        vec![]
-    };
-
-    let lines = if lines.is_empty() {
-        eprintln!("pax: refreshing package list...");
-        let fresh = build_lines().await?;
-        if let Err(e) = write_cache(&fresh) {
-            eprintln!("pax: warning: could not write cache: {e}");
-        }
-        fresh
-    } else {
-        lines
-    };
-
+    let lines = load_all_lines().await?;
     if lines.is_empty() {
         anyhow::bail!("pax: no packages found");
     }
 
     let installed = get_installed();
     let lines = annotate_installed(lines, &installed);
+    let update_sh = update_sh_path();
 
-    let selected = run_fzf(&lines)?;
+    let selected = run_fzf(&lines, update_sh.as_ref())?;
     let packages = parse_selections(&selected);
 
     if packages.is_empty() {
