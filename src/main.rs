@@ -397,15 +397,19 @@ fn run_fzf(lines: &[String], update_sh: Option<&PathBuf>) -> Result<()> {
         "pacman -Si {2} 2>/dev/null || yay -Si {2} 2>/dev/null || echo 'Package not found'";
 
     let all_header =
-        "TAB: select  ENTER: install  →: installed view  CTRL-A: select all  ESC: quit";
+        "TAB: sel  ENTER: inst  CTRL-X: rem  →: installed  CTRL-A: all  ESC: quit";
     let installed_header =
-        "TAB: select  ENTER: install/update  ←: all packages  CTRL-U: update all  ESC: quit";
+        "TAB: sel  ENTER: upd  CTRL-X: rem  ←: all pkgs  CTRL-U: upd all  ESC: quit";
 
     let profile_link = format!("{}Developed by Sadrach34: {}https://github.com/Sadrach34{}", BOLD_BLUE, BOLD_CYAN, RESET);
 
     // After install: reload list with fresh installed markers, reset view, clear selections
     let enter_bind = format!(
         "enter:execute(yay -S {{+2}})+reload(pax --dump-all 2>/dev/null)+change-prompt(pax> )+change-header({})+deselect-all",
+        all_header
+    );
+    let remove_bind = format!(
+        "ctrl-x:execute(yay -Rns {{+2}})+reload(pax --dump-all 2>/dev/null)+change-prompt(pax> )+change-header({})+deselect-all",
         all_header
     );
     let right_bind = format!(
@@ -450,6 +454,8 @@ fn run_fzf(lines: &[String], update_sh: Option<&PathBuf>) -> Result<()> {
             "--bind",
             &enter_bind,
             "--bind",
+            &remove_bind,
+            "--bind",
             &right_bind,
             "--bind",
             &left_bind,
@@ -491,9 +497,6 @@ fn show_splash() {
         "╚════██║██║  ██║██╔══██╗ ██╔██╗       ██║     ████████║ ██╔██╗ ",
         "███████║██████╔╝██║  ██║██╔╝ ██╗      ██║     ██║   ██║██╔╝ ██╗",
         "╚══════╝╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝      ╚═╝     ╚═╝   ╚═╝╚═╝  ╚═╝",
-        "",
-        "                    Interactive Package Picker",
-        "                      Sadrach34 / Sdrx-pax"
     ];
 
     let (width, height): (usize, usize) = if let Ok(o) = Command::new("stty").arg("size").arg("-F").arg("/dev/tty").output() {
