@@ -492,8 +492,8 @@ fn show_splash() {
         "███████║██████╔╝██║  ██║██╔╝ ██╗      ██║     ██║   ██║██╔╝ ██╗",
         "╚══════╝╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝      ╚═╝     ╚═╝   ╚═╝╚═╝  ╚═╝",
         "",
-        "                      Interactive Package Picker",
-        "                       Sadrach34 / Sdrx-pax"
+        "                    Interactive Package Picker",
+        "                      Sadrach34 / Sdrx-pax"
     ];
 
     let (width, height): (usize, usize) = if let Ok(o) = Command::new("stty").arg("size").arg("-F").arg("/dev/tty").output() {
