@@ -353,15 +353,41 @@ async fn load_all_lines() -> Result<Vec<String>> {
 // ── Project root / update.sh ─────────────────────────────────────────────────
 
 fn project_root() -> Option<PathBuf> {
-    // Binary lives at <root>/target/release/pax — resolve symlink first
-    std::fs::read_link("/proc/self/exe")
-        .ok()
-        .and_then(|p| p.parent()?.parent()?.parent().map(|p| p.to_path_buf()))
+    // If we're running from the dev directory or via symlink to it
+    let exe = std::fs::read_link("/proc/self/exe").ok()
+        .or_else(|| std::env::current_exe().ok())?;
+    
+    // Check if we are in <root>/target/release/pax
+    if let Some(root) = exe.parent().and_then(|p| p.parent()).and_then(|p| p.parent()) {
+        if root.join("update.sh").exists() {
+            return Some(root.to_path_buf());
+        }
+    }
+    None
 }
 
 fn update_sh_path() -> Option<PathBuf> {
-    let p = project_root()?.join("update.sh");
-    if p.exists() { Some(p) } else { None }
+    // 1. Check system-wide location (AUR/Standard install)
+    let system_path = PathBuf::from("/usr/share/sdrx-pax/update.sh");
+    if system_path.exists() {
+        return Some(system_path);
+    }
+
+    // 2. Check current directory of the binary
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            let p = dir.join("update.sh");
+            if p.exists() { return Some(p); }
+        }
+    }
+
+    // 3. Fallback to project root logic (dev/symlink)
+    if let Some(root) = project_root() {
+        let p = root.join("update.sh");
+        if p.exists() { return Some(p); }
+    }
+
+    None
 }
 
 // ── fzf ─────────────────────────────────────────────────────────────────────
