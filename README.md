@@ -70,7 +70,15 @@
   <h2>· installation ·</h2>
 </div>
 
-### Quick install
+### AUR (Recommended)
+
+Install using your favorite AUR helper:
+
+```bash
+yay -S sdrx-pax-git
+```
+
+### From Source
 
 ```bash
 git clone https://github.com/Sadrach34/SDRX-pax.git
