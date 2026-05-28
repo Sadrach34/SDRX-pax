@@ -503,6 +503,14 @@ fn show_splash() {
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    // Set up Ctrl+C handler to ensure terminal is cleared on exit
+    tokio::spawn(async move {
+        tokio::signal::ctrl_c().await.ok();
+        print!("{}[2J{}[1;1H", 27 as char, 27 as char); // Clear screen
+        std::io::stdout().flush().ok();
+        std::process::exit(0);
+    });
+
     let mode = parse_mode();
     match mode {
         Mode::DumpAll => {
