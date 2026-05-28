@@ -1,40 +1,62 @@
-# pax
+# Sdrx-pax 📦
 
-Interactive package picker for Arch Linux. Search and install packages from pacman (official repos) and AUR via yay — all in one fuzzy-search interface.
+> An interactive, high-performance TUI package manager for Arch Linux and CachyOS.
 
-## Usage
+<!-- AXI_ART_PLACEHOLDER -->
+<!-- Espacio reservado para el arte Axi -->
 
-```
-pax
-```
+`pax` simplifies the process of searching and installing packages by combining `pacman` (official repositories) and `yay` (AUR) into a single, unified `fzf` interface. Built with Rust for maximum speed and efficiency.
 
-Type to filter, `TAB` to select multiple, `ENTER` to install, `ESC` to quit.  
-`CTRL-A` selects all visible results.
+## ✨ Features
 
-Preview pane (right side) shows full package info for the highlighted package.
+- **Dual-Source Search:** Instantly search across official repos and the AUR simultaneously.
+- **Smart Caching:** High-speed package loading (from ~2.3s for raw AUR fetch down to <50ms from cache).
+- **Installed Indicator:** Visual confirmation (`✓`) for packages already present on your system.
+- **Multi-Selection:** Select multiple packages using `TAB` and install them all in one go.
+- **Integrated Updates:** Press `CTRL-U` to trigger a full system update via a dedicated script.
+- **Interactive Previews:** View detailed package descriptions, versions, and dependencies in real-time.
+- **Optimized for CachyOS:** Built-in support for CachyOS repositories and `yay` usage patterns.
 
-## Requirements
-
-- `fzf` — `sudo pacman -S fzf`
-- `yay` — AUR helper ([install](https://github.com/Jguer/yay))
-- Rust toolchain (for building)
-
-## Install
+## 🚀 Installation
 
 ```bash
-git clone https://github.com/Sadrach34/Sdrx-pax
-cd Sdrx-pax
+git clone https://github.com/Sadrach34/SDRX-pax.git
+cd SDRX-pax
 chmod +x install.sh
 ./install.sh
 ```
 
-This builds a release binary and symlinks it to `~/.local/bin/pax`.
+The installation script will:
+1. Build the Rust project in release mode.
+2. Place the binary in `~/.local/bin/pax`.
+3. Set up the necessary scripts for updates.
 
-## How it works
+## 🛠 Usage
 
-First run fetches all packages from pacman and yay in parallel (~2–3s), then caches the list to `~/.cache/pax/packages.txt`. Subsequent runs load from cache (~50ms). Cache invalidates automatically when pacman sync databases change or after 24h (for AUR).
+Simply run:
+```bash
+pax
+```
 
-Packages are color-coded by source:
-- `[core]` / `[extra]` / `[multilib]` — official repos
-- `[cachyos-*]` — CachyOS repos  
-- `[aur]` — AUR packages
+### Keybindings
+- `Type`: Filter packages.
+- `TAB`: Toggle selection.
+- `ENTER`: Install selected packages.
+- `CTRL-A`: Select all visible results.
+- `CTRL-U`: Execute full system update (`update.sh`).
+- `ESC`: Exit.
+
+## 📦 Requirements
+
+- `rust` (to build from source)
+- `fzf` (the engine for the TUI)
+- `yay` (for AUR integration)
+
+## 🔧 Maintenance
+
+The package list is automatically cached at `~/.cache/pax/packages.txt`. The cache invalidates if:
+- The pacman sync databases are updated.
+- 24 hours have passed since the last AUR fetch.
+
+---
+*Developed by Sadrach34*

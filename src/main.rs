@@ -3,7 +3,6 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Write;
-use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -367,15 +366,20 @@ fn update_sh_path() -> Option<PathBuf> {
 
 // ── fzf ─────────────────────────────────────────────────────────────────────
 
-fn run_fzf(lines: &[String], update_sh: Option<&PathBuf>) -> Result<Vec<String>> {
+fn run_fzf(lines: &[String], update_sh: Option<&PathBuf>) -> Result<()> {
     let preview_cmd =
         "pacman -Si {2} 2>/dev/null || yay -Si {2} 2>/dev/null || echo 'Package not found'";
 
     let all_header =
-        "TAB: select  ENTER: install  →: installed view  CTRL-A: select all  ESC: abort";
+        "TAB: select  ENTER: install  →: installed view  CTRL-A: select all  ESC: quit";
     let installed_header =
-        "TAB: select  ENTER: install  ←: all packages  CTRL-U: update all  ESC: abort";
+        "TAB: select  ENTER: install/update  ←: all packages  CTRL-U: update all  ESC: quit";
 
+    // After install: reload list with fresh installed markers, reset view, clear selections
+    let enter_bind = format!(
+        "enter:execute(yay -S {{+2}})+reload(pax --dump-all 2>/dev/null)+change-prompt(pax> )+change-header({})+deselect-all",
+        all_header
+    );
     let right_bind = format!(
         "right:reload(pax --dump-installed 2>/dev/null)+change-prompt(installed> )+change-header({})",
         installed_header
@@ -386,7 +390,7 @@ fn run_fzf(lines: &[String], update_sh: Option<&PathBuf>) -> Result<Vec<String>>
     );
     let ctrl_u_bind = match update_sh {
         Some(path) => format!("ctrl-u:execute({})", path.display()),
-        None => "ctrl-u:echo 'update.sh not found in project root'".to_string(),
+        None => "ctrl-u:execute(echo 'update.sh not found in project root')".to_string(),
     };
 
     let mut child = Command::new("fzf")
@@ -414,6 +418,8 @@ fn run_fzf(lines: &[String], update_sh: Option<&PathBuf>) -> Result<Vec<String>>
             "--bind",
             "ctrl-a:select-all",
             "--bind",
+            &enter_bind,
+            "--bind",
             &right_bind,
             "--bind",
             &left_bind,
@@ -421,7 +427,7 @@ fn run_fzf(lines: &[String], update_sh: Option<&PathBuf>) -> Result<Vec<String>>
             &ctrl_u_bind,
         ])
         .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
+        .stdout(Stdio::inherit())
         .spawn()
         .context("failed to spawn fzf")?;
 
@@ -431,26 +437,8 @@ fn run_fzf(lines: &[String], update_sh: Option<&PathBuf>) -> Result<Vec<String>>
         }
     }
 
-    let output = child.wait_with_output().context("fzf wait")?;
-
-    match output.status.code() {
-        Some(0) => {}
-        _ => return Ok(vec![]),
-    }
-
-    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
-    Ok(stdout.lines().map(|l| l.to_string()).collect())
-}
-
-// ── Selection parsing / install ──────────────────────────────────────────────
-
-fn parse_selections(fzf_lines: &[String]) -> Vec<String> {
-    fzf_lines
-        .iter()
-        .filter(|l| !l.is_empty())
-        .filter_map(|l| l.split('\t').nth(1).map(|s| s.trim().to_string()))
-        .filter(|s| !s.is_empty())
-        .collect()
+    child.wait().context("fzf wait")?;
+    Ok(())
 }
 
 fn check_deps() -> Result<()> {
@@ -461,17 +449,6 @@ fn check_deps() -> Result<()> {
         anyhow::bail!("pax: yay is required\n  Install from AUR: https://github.com/Jguer/yay");
     }
     Ok(())
-}
-
-fn install(packages: &[String]) -> ! {
-    eprintln!(
-        "pax: installing {} package{}...",
-        packages.len(),
-        if packages.len() == 1 { "" } else { "s" }
-    );
-    let err = Command::new("yay").arg("-S").args(packages).exec();
-    eprintln!("pax: exec failed: {err}");
-    std::process::exit(1);
 }
 
 // ── Main ─────────────────────────────────────────────────────────────────────
@@ -513,12 +490,6 @@ async fn main() -> Result<()> {
     let lines = annotate_installed(lines, &installed);
     let update_sh = update_sh_path();
 
-    let selected = run_fzf(&lines, update_sh.as_ref())?;
-    let packages = parse_selections(&selected);
-
-    if packages.is_empty() {
-        return Ok(());
-    }
-
-    install(&packages);
+    run_fzf(&lines, update_sh.as_ref())?;
+    Ok(())
 }
