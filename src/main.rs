@@ -15,6 +15,7 @@ const BOLD_CYAN: &str = "\x1b[1;36m";
 const BOLD_MAGENTA: &str = "\x1b[1;35m";
 const BOLD_YELLOW: &str = "\x1b[1;33m";
 const BOLD_BLUE: &str = "\x1b[1;34m";
+const INSTALLED_MARKER: &str = "\x1b[1;32m ✓\x1b[0m";
 
 #[derive(Serialize, Deserialize)]
 struct CacheMeta {
@@ -124,6 +125,38 @@ fn format_line(repo: &str, name: &str, version: &str) -> String {
     let visible_len = repo.len() + 2;
     let padding = " ".repeat(20_usize.saturating_sub(visible_len));
     format!("{}{}\t{}\t{}", label, padding, name, version)
+}
+
+fn get_installed() -> HashSet<String> {
+    Command::new("pacman")
+        .args(["-Qq"])
+        .output()
+        .map(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .lines()
+                .map(|l| l.trim().to_string())
+                .filter(|l| !l.is_empty())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn annotate_installed(lines: Vec<String>, installed: &HashSet<String>) -> Vec<String> {
+    lines
+        .into_iter()
+        .map(|line| {
+            let parts: Vec<&str> = line.splitn(3, '\t').collect();
+            if parts.len() == 3 {
+                let name = parts[1].trim();
+                if installed.contains(name) {
+                    let version_with_marker = format!("{}{}", parts[2], INSTALLED_MARKER);
+                    // rebuild line with annotated version
+                    return format!("{}\t{}\t{}", parts[0], parts[1], version_with_marker);
+                }
+            }
+            line
+        })
+        .collect()
 }
 
 async fn run_cmd_async(prog: &str, args: &[&str]) -> Result<String> {
@@ -309,6 +342,9 @@ async fn main() -> Result<()> {
     if lines.is_empty() {
         anyhow::bail!("pax: no packages found");
     }
+
+    let installed = get_installed();
+    let lines = annotate_installed(lines, &installed);
 
     let selected = run_fzf(&lines)?;
     let packages = parse_selections(&selected);
