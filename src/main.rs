@@ -482,23 +482,41 @@ fn check_deps() -> Result<()> {
 }
 
 fn show_splash() {
-    print!("\x1b[?1049h"); // Enter alternate screen
-    print!("{}[2J{}[1;1H", 27 as char, 27 as char); // Clear screen
-    let logo = format!(r#"{}
-            ███████╗██████╗ ██████╗ ██╗  ██╗      ██████╗   ████╗  ██╗  ██╗
-            ██╔════╝██╔══██╗██╔══██╗╚██╗██╔╝      ██╔══██║ ██╚ ██╗ ╚██╗██╔╝
-            ███████╗██║  ██║██████╔╝ ╚███╔╝ █████ ██████║ ██╚   ██║ ╚███╔╝
-            ╚════██║██║  ██║██╔══██╗ ██╔██╗       ██║     ████████║ ██╔██╗ 
-            ███████║██████╔╝██║  ██║██╔╝ ██╗      ██║     ██║   ██║██╔╝ ██╗
-            ╚══════╝╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝      ╚═╝     ╚═╝   ╚═╝╚═╝  ╚═╝
-    {}
-                                  Interactive Package Picker
-                                   {}Sadrach34 / Sdrx-pax{}
-    "#, BOLD_CYAN, RESET, BOLD_BLUE, RESET);
-    println!("{}", logo);
+    print!("\x1b[?1049h\x1b[H\x1b[2J"); // Alternate screen + home + clear
+    
+    let logo_lines = vec![
+        "███████╗██████╗ ██████╗ ██╗  ██╗      ██████╗   ████╗  ██╗  ██╗",
+        "██╔════╝██╔══██╗██╔══██╗╚██╗██╔╝      ██╔══██║ ██╚ ██╗ ╚██╗██╔╝",
+        "███████╗██║  ██║██████╔╝ ╚███╔╝ █████ ██████║ ██╚   ██║ ╚███╔╝",
+        "╚════██║██║  ██║██╔══██╗ ██╔██╗       ██║     ████████║ ██╔██╗ ",
+        "███████║██████╔╝██║  ██║██╔╝ ██╗      ██║     ██║   ██║██╔╝ ██╗",
+        "╚══════╝╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝      ╚═╝     ╚═╝   ╚═╝╚═╝  ╚═╝",
+        "",
+        "                      Interactive Package Picker",
+        "                       Sadrach34 / Sdrx-pax"
+    ];
+
+    let (width, height): (usize, usize) = if let Ok(o) = Command::new("stty").arg("size").arg("-F").arg("/dev/tty").output() {
+        let s = String::from_utf8_lossy(&o.stdout);
+        let parts: Vec<&str> = s.split_whitespace().collect();
+        if parts.len() == 2 {
+            (parts[1].parse().unwrap_or(80), parts[0].parse().unwrap_or(24))
+        } else { (80, 24) }
+    } else { (80, 24) };
+
+    let start_y = height.saturating_sub(logo_lines.len()) / 2;
+    
+    for (i, line) in logo_lines.iter().enumerate() {
+        let line_len = line.chars().count();
+        let start_x = width.saturating_sub(line_len) / 2;
+        let color = if i < 6 { BOLD_CYAN } else if i > 7 { BOLD_BLUE } else { RESET };
+        print!("\x1b[{};{}H{}{}{}", start_y + i + 1, start_x + 1, color, line, RESET);
+    }
+
     std::io::stdout().flush().ok();
     std::thread::sleep(std::time::Duration::from_millis(1000));
     print!("\x1b[?1049l"); // Exit alternate screen
+    std::io::stdout().flush().ok();
 }
 
 // ── Main ─────────────────────────────────────────────────────────────────────
