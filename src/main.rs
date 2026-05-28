@@ -392,6 +392,17 @@ fn update_sh_path() -> Option<PathBuf> {
 
 // ── fzf ─────────────────────────────────────────────────────────────────────
 
+fn get_terminal_width() -> usize {
+    if let Ok(o) = Command::new("stty").arg("size").arg("-F").arg("/dev/tty").output() {
+        let s = String::from_utf8_lossy(&o.stdout);
+        let parts: Vec<&str> = s.split_whitespace().collect();
+        if parts.len() == 2 {
+            return parts[1].parse().unwrap_or(80);
+        }
+    }
+    80
+}
+
 fn run_fzf(lines: &[String], update_sh: Option<&PathBuf>) -> Result<()> {
     let preview_cmd =
         "pacman -Si {2} 2>/dev/null || yay -Si {2} 2>/dev/null || echo 'Package not found'";
@@ -401,7 +412,10 @@ fn run_fzf(lines: &[String], update_sh: Option<&PathBuf>) -> Result<()> {
     let installed_header =
         "TAB: sel  ENTER: upd  CTRL-X: rem  ←: all pkgs  CTRL-U: upd all  ESC: quit";
 
-    let profile_link = format!("{}Developed by Sadrach34: {}https://github.com/Sadrach34{}", BOLD_BLUE, BOLD_CYAN, RESET);
+    let term_width = get_terminal_width();
+    let profile_text = "Developed by Sadrach34: https://github.com/Sadrach34";
+    let padding = " ".repeat(term_width.saturating_sub(profile_text.len() + 2));
+    let profile_link = format!("{}{}{}Developed by Sadrach34: {}https://github.com/Sadrach34{}", padding, BOLD_BLUE, RESET, BOLD_CYAN, RESET);
 
     // After install: reload list with fresh installed markers, reset view, clear selections
     let enter_bind = format!(
