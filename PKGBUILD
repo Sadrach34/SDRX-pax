@@ -1,5 +1,5 @@
 # Maintainer: Sadrach34 <https://github.com/Sadrach34>
-pkgname=sdrx-pax-git
+pkgname=pax-git
 _pkgname=SDRX-pax
 pkgver=r5.1a9a96a
 pkgrel=1
@@ -9,8 +9,9 @@ url="https://github.com/Sadrach34/SDRX-pax"
 license=('MIT')
 depends=('fzf' 'yay')
 makedepends=('git' 'cargo')
-provides=('sdrx-pax' 'pax')
-conflicts=('sdrx-pax')
+provides=('pax')
+conflicts=('sdrx-pax-git')
+replaces=('sdrx-pax-git')
 source=("git+${url}.git")
 sha256sums=('SKIP')
 
@@ -34,7 +35,7 @@ build() {
 package() {
   cd "$_pkgname"
   install -Dm755 "target/release/pax" "${pkgdir}/usr/bin/pax"
-  install -Dm755 "update.sh" "${pkgdir}/usr/share/sdrx-pax/update.sh"
+  install -Dm755 "update.sh" "${pkgdir}/usr/share/pax/update.sh"
   install -Dm644 "README.md" "${pkgdir}/usr/share/doc/${pkgname}/README.md"
   install -Dm644 "LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
 }

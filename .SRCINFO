@@ -1,4 +1,4 @@
-pkgbase = sdrx-pax-git
+pkgbase = pax-git
 	pkgdesc = Interactive package picker for Arch Linux (pacman + AUR) using Rust and fzf
 	pkgver = r5.1a9a96a
 	pkgrel = 1
@@ -10,10 +10,10 @@ pkgbase = sdrx-pax-git
 	makedepends = cargo
 	depends = fzf
 	depends = yay
-	provides = sdrx-pax
 	provides = pax
-	conflicts = sdrx-pax
+	conflicts = sdrx-pax-git
+	replaces = sdrx-pax-git
 	source = git+https://github.com/Sadrach34/SDRX-pax.git
 	sha256sums = SKIP
 
-pkgname = sdrx-pax-git
+pkgname = pax-git
