@@ -1,5 +1,5 @@
 # Maintainer: Sadrach34 <https://github.com/Sadrach34>
-pkgname=pax-git
+pkgname=sdrx-pax-git
 _pkgname=SDRX-pax
 pkgver=r5.1a9a96a
 pkgrel=1
@@ -9,9 +9,8 @@ url="https://github.com/Sadrach34/SDRX-pax"
 license=('MIT')
 depends=('fzf' 'yay')
 makedepends=('git' 'cargo')
-provides=('pax')
-conflicts=('sdrx-pax-git')
-replaces=('sdrx-pax-git')
+provides=('sdrx-pax' 'pax')
+conflicts=('sdrx-pax')
 source=("git+${url}.git")
 sha256sums=('SKIP')
 
